@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Location Friends</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+
+    <style>
+        /* WhatsApp Official Colors */
+        :root {
+            --wa-teal: #075E54;
+            --wa-green: #25D366;
+            --wa-light-green: #DCF8C6;
+            --wa-bg: #ECE5DD;
+        }
+        .bg-wa-teal { background-color: var(--wa-teal); }
+        .text-wa-teal { color: var(--wa-teal); }
+        .bg-wa-green { background-color: var(--wa-green); }
+        .bg-wa-light { background-color: var(--wa-bg); }
+        
+        /* Custom Map Icon Style for Rounded Google Photos */
+        .map-profile-icon {
+            border: 3px solid #25D366;
+            border-radius: 50%;
+            background-color: white;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans h-screen flex flex-col overflow-hidden">
+
+    <div id="login-screen" class="flex-1 flex flex-col justify-center items-center bg-wa-teal p-4">
+        <div class="bg-white p-8 rounded-lg shadow-lg max-w-sm w-full text-center">
+            <i class="fab fa-whatsapp text-6xl text-wa-green mb-4"></i>
+            <h2 class="text-2xl font-bold mb-2 text-gray-800">Live Location Friends</h2>
+            <p class="text-gray-600 mb-6" id="lang-welcome">Welcome to the Official Portal</p>
+            <button id="google-login-btn" class="w-full bg-red-600 text-white py-3 px-4 rounded-lg font-semibold flex items-center justify-center gap-2 hover:bg-red-700 transition">
+                <i class="fab fa-google"></i> <span id="lang-login-btn">Sign in with Google</span>
+            </button>
+        </div>
+    </div>
+
+    <div id="app-container" class="flex-1 flex flex-col h-screen hidden">
+        
+        <header class="bg-wa-teal text-white p-4 flex justify-between items-center shadow-md">
+            <div class="flex items-center gap-2">
+                <i class="fab fa-whatsapp text-2xl text-wa-green"></i>
+                <h1 class="font-bold text-lg">Live Location Friends</h1>
+            </div>
+            
+            <div class="flex items-center gap-4">
+                <select id="lang-selector" class="bg-teal-900 text-white text-sm rounded p-1 border border-teal-700 outline-none">
+                    <option value="en">English</option>
+                    <option value="ur">اردو</option>
+                    <option value="sd">سنڌي</option>
+                </select>
+                <div class="flex items-center gap-1 text-xs bg-teal-950 px-2 py-1 rounded">
+                    <i class="fas fa-battery-three-quarters text-wa-green" id="battery-icon"></i>
+                    <span id="battery-level">--%</span>
+                </div>
+            </div>
+        </header>
+
+        <main class="flex-1 relative bg-wa-light overflow-y-auto">
+            
+            <section id="map-section" class="w-full h-full relative">
+                <div id="map" class="w-full h-full z-0"></div>
+            </section>
+
+            <section id="chat-section" class="w-full h-full flex flex-col bg-[#efeae2] hidden">
+                <div id="chat-messages" class="flex-1 p-4 overflow-y-auto space-y-3"></div>
+                <div class="p-3 bg-[#f0f2f5] flex items-center gap-3 border-t border-gray-300">
+                    <button class="text-gray-600 text-xl hover:text-gray-800" title="Share Location"><i class="fas fa-location-dot text-blue-500"></i></button>
+                    <button class="text-gray-600 text-xl hover:text-gray-800" title="Attach Photo"><i class="fas fa-image text-purple-500"></i></button>
+                    <input type="text" id="chat-input" placeholder="Type a message" class="flex-1 bg-white rounded-lg px-4 py-2 outline-none border border-gray-300">
+                    <button class="text-gray-600 text-xl hover:text-gray-800" title="Voice Note"><i class="fas fa-microphone text-gray-500"></i></button>
+                    <button id="send-chat-btn" class="bg-wa-teal text-white rounded-full w-10 h-10 flex items-center justify-center hover:bg-teal-950"><i class="fas fa-paper-plane"></i></button>
+                </div>
+            </section>
+
+            <section id="profile-section" class="w-full p-6 space-y-6 hidden bg-white h-full overflow-y-auto">
+                <div class="flex flex-col items-center text-center">
+                    <img id="profile-pic" src="" alt="Profile" class="w-24 h-24 rounded-full border-4 border-wa-green shadow">
+                    <h3 id="profile-name" class="text-xl font-bold mt-2 text-gray-800">User Name</h3>
+                    <p id="profile-email" class="text-gray-500 text-sm">user@gmail.com</p>
+                </div>
+                <hr class="border-gray-200">
+                <div>
+                    <label class="block font-bold text-gray-700 mb-2" id="lbl-status">Your Status</label>
+                    <select id="user-status-select" class="w-full p-2 border border-gray-300 rounded-lg outline-none">
+                        <option value="Available">🟢 Available / دستياب / موجود</option>
+                        <option value="Busy">🔴 Busy / مصروف</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-gray-700 mb-2" id="lbl-bio">Custom Bio / Note</label>
+                    <textarea id="user-bio" rows="3" class="w-full p-2 border border-gray-300 rounded-lg outline-none resize-none" placeholder="Write something about yourself..."></textarea>
+                    <button id="save-profile-btn" class="mt-2 bg-wa-teal text-white px-4 py-2 rounded font-semibold w-full">Save Profile</button>
+                </div>
+            </section>
+
+            <section id="admin-section" class="w-full p-6 hidden bg-white h-full overflow-y-auto">
+                <div class="border-b border-gray-200 pb-3 mb-4">
+                    <h2 class="text-2xl font-bold text-gray-800"><i class="fas fa-user-shield text-red-600 mr-2"></i> Admin Dashboard</h2>
+                    <p class="text-sm text-gray-500">System Monitoring & Member Control</p>
+                </div>
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <div class="bg-teal-50 p-4 rounded-lg border border-teal-200">
+                        <span class="text-gray-500 text-xs block uppercase font-bold">Total Members</span>
+                        <span id="admin-total-members" class="text-2xl font-black text-wa-teal">0</span>
+                    </div>
+                    <div class="bg-blue-50 p-4 rounded-lg border border-blue-200">
+                        <span class="text-gray-500 text-xs block uppercase font-bold">Active Updates</span>
+                        <span id="admin-active-logs" class="text-2xl font-black text-blue-700">Live</span>
+                    </div>
+                </div>
+                <h3 class="font-bold text-gray-700 mb-2">Registered Friends List</h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm border-collapse">
+                        <thead>
+                            <tr class="bg-gray-100 border-b border-gray-300">
+                                <th class="p-2">Friend</th>
+                                <th class="p-2">Email</th>
+                                <th class="p-2">Status</th>
+                                <th class="p-2">Location</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-members-table" class="divide-y divide-gray-200"></tbody>
+                    </table>
+                </div>
+            </section>
+
+        </main>
+
+        <nav class="bg-white border-t border-gray-200 flex justify-around items-center text-gray-600 text-xs py-2 shadow-inner">
+            <button onclick="switchTab('map')" id="nav-map" class="flex flex-col items-center gap-1 text-wa-teal font-bold flex-1">
+                <i class="fas fa-map-location-dot text-xl"></i>
+                <span id="lang-nav-map">Map</span>
+            </button>
+            <button onclick="switchTab('chat')" id="nav-chat" class="flex flex-col items-center gap-1 flex-1 relative">
+                <i class="fas fa-comment-sms text-xl"></i>
+                <span id="lang-nav-chat">Chats</span>
+                <span id="chat-badge" class="absolute top-0 right-6 bg-wa-green text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center hidden">0</span>
+            </button>
+            <button onclick="switchTab('profile')" id="nav-profile" class="flex flex-col items-center gap-1 flex-1">
+                <i class="fas fa-user text-xl"></i>
+                <span id="lang-nav-profile">Profile</span>
+            </button>
+            <button onclick="switchTab('admin')" id="nav-admin" class="flex-col items-center gap-1 flex-1 hidden text-red-600">
+                <i class="fas fa-user-shield text-xl"></i>
+                <span id="lang-nav-admin">Admin</span>
+            </button>
+        </nav>
+    </div>
+
+    <script>
+        // Paste your Firebase Config here
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+            databaseURL: "https://YOUR_PROJECT_ID-default-rtdb.firebaseio.com",
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_PROJECT_ID.appspot.com",
+            messagingSenderId: "YOUR_MESSAGING_ID",
+            appId: "YOUR_APP_ID"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.database();
+        const provider = new firebase.auth.GoogleAuthProvider();
+
+        const MASTER_ADMIN_EMAIL = "sajjadalikeerio9@gmail.com";
+
+        let currentUser = null;
+        let map = null;
+        let mapMarkers = {};
+        let currentTab = 'map';
+        let batteryLevelPercent = "100%";
+
+        const translations = {
+            en: {
+                welcome: "Welcome to the Official Portal", loginBtn: "Sign in with Google",
+                navMap: "Map", navChat: "Chats", navProfile: "Profile", navAdmin: "Admin",
+                lblStatus: "Your Status", lblBio: "Custom Bio / Note", chPlaceholder: "Type a message"
+            },
+            ur: {
+                welcome: "آفیشل پورٹل میں خوش آمدید", loginBtn: "گوگل کے ساتھ سائن ان کریں",
+                navMap: "نقشہ", navChat: "چیٹس", navProfile: "پروفائل", navAdmin: "ایڈمن",
+                lblStatus: "آپ کا اسٹیٹس", lblBio: "بائیو / نوٹ", chPlaceholder: "پیغام لکھیں"
+            },
+            sd: {
+                welcome: "آفيشلي پورٽل ۾ ڀليڪار", loginBtn: "گوگل سان سائن ان ڪريو",
+                navMap: "نقشو", navChat: "چيٽس", navProfile: "پروفائل", navAdmin: "ايڊمن",
+                lblStatus: "توهان جي حالت", lblBio: "بايو / نوٽ", chPlaceholder: "پيغام لکو"
+            }
+        };
+
+        auth.onAuthStateChanged((user) => {
+            if (user) {
+                currentUser = user;
+                document.getElementById('login-screen').classList.add('hidden');
+                document.getElementById('app-container').classList.remove('hidden');
+                initMap();
+                setupSyncAndTracking();
+                checkAdminPrivileges();
+                fetchBatteryStatus();
+            } else {
+                document.getElementById('app-container').classList.add('hidden');
+                document.getElementById('login-screen').classList.remove('hidden');
+            }
+        });
+
+        document.getElementById('google-login-btn').addEventListener('click', () => {
+            auth.signInWithRedirect(provider);
+        });
+
+        function checkAdminPrivileges() {
+            if (currentUser && currentUser.email === MASTER_ADMIN_EMAIL) {
+                document.getElementById('nav-admin').classList.remove('hidden');
+                document.getElementById('nav-admin').classList.add('flex');
+                setupAdminDashboard();
+            }
+        }
+
+        function switchTab(tabId) {
+            currentTab = tabId;
+            document.getElementById('map-section').classList.add('hidden');
+            document.getElementById('chat-section').classList.add('hidden');
+            document.getElementById('profile-section').classList.add('hidden');
+            document.getElementById('admin-section').classList.add('hidden');
+            
+            document.getElementById('nav-map').className = "flex flex-col items-center gap-1 flex-1";
+            document.getElementById('nav-chat').className = "flex flex-col items-center gap-1 flex-1 relative";
+            document.getElementById('nav-profile').className = "flex flex-col items-center gap-1 flex-1";
+            document.getElementById('nav-admin').className = "flex-col items-center gap-1 flex-1 hidden text-red-600";
+            
+            if(currentUser && currentUser.email === MASTER_ADMIN_EMAIL) {
+                document.getElementById('nav-admin').className = "flex flex-col items-center gap-1 flex-1 text-red-600";
+            }
+
+            if (tabId === 'map') {
+                document.getElementById('map-section').classList.remove('hidden');
+                document.getElementById('nav-map').classList.add('text-wa-teal', 'font-bold');
+                if (map) setTimeout(() => map.invalidateSize(), 200);
+            } else if (tabId === 'chat') {
+                document.getElementById('chat-section').classList.remove('hidden');
+                document.getElementById('nav-chat').classList.add('text-wa-teal', 'font-bold');
+                document.getElementById('chat-badge').classList.add('hidden');
+            } else if (tabId === 'profile') {
+                document.getElementById('profile-section').classList.remove('hidden');
+                document.getElementById('nav-profile').classList.add('text-wa-teal', 'font-bold');
+                loadProfileData();
+            } else if (tabId === 'admin') {
+                document.getElementById('admin-section').classList.remove('hidden');
+                document.getElementById('nav-admin').classList.add('font-bold');
+            }
+        }
+
+        function initMap() {
+            if (map) return;
+            map = L.map('map', { zoomControl: true, maxZoom: 19, minZoom: 3 }).setView([26.1420, 68.3256], 7); 
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+        }
+
+        function setupSyncAndTracking() {
+            if (!navigator.geolocation) return;
+
+            navigator.geolocation.watchPosition((position) => {
+                db.ref('locations/' + currentUser.uid).set({
+                    uid: currentUser.uid,
+                    name: currentUser.displayName || "Anonymous Friend",
+                    email: currentUser.email,
+                    photo: currentUser.photoURL || "https://via.placeholder.com/150",
+                    latitude: position.coords.latitude,
+                    longitude: position.coords.longitude,
+                    battery: batteryLevelPercent,
+                    lastUpdated: firebase.database.ServerValue.TIMESTAMP
+                });
+            }, (err) => console.error(err), { enableHighAccuracy: true, maximumAge: 10000 });
+
+            db.ref('locations').on('value', (snapshot) => {
+                const data = snapshot.val();
+                if (!data) return;
+
+                Object.keys(data).forEach((uid) => {
+                    const member = data[uid];
+                    if (!member.latitude || !member.longitude) return;
+
+                    let distanceText = "";
+                    if (uid !== currentUser.uid && mapMarkers[currentUser.uid]) {
+                        const myPos = mapMarkers[currentUser.uid].getLatLng();
+                        const distMeters = myPos.distanceTo([member.latitude, member.longitude]);
+                        distanceText = "<br><b class='text-wa-teal'><i class='fas fa-route'></i> Distance: " + (distMeters / 1000).toFixed(2) + " km</b>";
+                    }
+
+                    const customIcon = L.divIcon({
+                        html: '<img src="' + member.photo + '" class="map-profile-icon w-10 h-10 object-cover">',
+                        className: 'custom-leaflet-icon',
+                        iconSize: [40, 40],
+                        iconAnchor: [20, 20]
+                    });
+
+                    if (mapMarkers[uid]) {
+                        mapMarkers[uid].setLatLng([member.latitude, member.longitude]);
+                        mapMarkers[uid].getPopup().setContent("<b>" + member.name + "</b>" + distanceText);
+                    } else {
+                        const marker = L.marker([member.latitude, member.longitude], { icon: customIcon })
+                            .addTo(map)
+                            .bindPopup("<b>" + member.name + "</b>" + distanceText);
+                        mapMarkers[uid] = marker;
+                    }
+                });
+            });
+
+            db.ref('statuses').on('value', (snapshot) => {
+                const statuses = snapshot.val() || {};
+                Object.keys(statuses).forEach(uid => {
+                    if(mapMarkers[uid]) {
+                        const currentContent = mapMarkers[uid].getPopup().getContent();
+                        const stateColor = statuses[uid].status === 'Available' ? '🟢 Available' : '🔴 Busy';
+                        mapMarkers[uid].getPopup().setContent(currentContent + "<br><span class='text-xs text-gray-500'>Status: " + stateColor + "</span>");
+                    }
+                });
+            });
+
+            setupChatEngine();
+        }
+
+        function setupChatEngine() {
+            const chatMessagesContainer = document.getElementById('chat-messages');
+            chatMessagesContainer.innerHTML = '';
+
+            db.ref('global_chats').limitToLast(50).on('child_added', (snapshot) => {
+                const msg = snapshot.val();
+                const isMe = msg.uid === currentUser.uid;
+                const msgRow = document.createElement('div');
+                msgRow.className = "flex w-full " + (isMe ? "justify-end" : "justify-start");
+
+                const timeStr = new Date(msg.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                const nameDisplay = isMe ? 'hidden' : 'block';
+                const msgBg = isMe ? 'bg-wa-light-green text-gray-900 rounded-tr-none' : 'bg-white text-gray-900 rounded-tl-none';
+
+                msgRow.innerHTML = `
+                    <div class="max-w-[75%] p-2 rounded-lg text-sm shadow ${msgBg}">
+                        <p class="text-[11px] font-bold text-teal-800 ${nameDisplay}">${msg.name}</p>
+                        <p class="break-words mt-0.5">${msg.text}</p>
+                        <span class="text-[9px] text-gray-500 block text-right mt-1">${timeStr}</span>
+                    </div>
+                `;
+                chatMessagesContainer.appendChild(msgRow);
+                chatMessagesContainer.scrollTop = chatMessagesContainer.scrollHeight;
+
+                if (currentTab !== 'chat') {
+                    const badge = document.getElementById('chat-badge');
+                    badge.classList.remove('hidden');
+                    badge.innerText = parseInt(ba
